@@ -1,4 +1,4 @@
-# Architecture
+# Architecture - Health Monitor Epi
 
 > **Capability counts** (map layers, services, protos, locales, CI workflows, freshness sources) are derived from code and CI-verified by `npm run docs:check` (`scripts/docs-stats.mjs`, source of truth `docs/generated/stats.json`). Do not hand-edit those numbers — change the code, run `npm run docs:stats`.
 >
@@ -6,7 +6,7 @@
 
 > **Design philosophy**: For the "why" behind architectural decisions, intelligence tradecraft, and algorithmic choices, see [Design Philosophy](docs/architecture.mdx).
 
-World Monitor is a real-time global intelligence dashboard built as a TypeScript single-page application. It aggregates data from dozens of external sources covering geopolitics, military activity, financial markets, cyber threats, climate events, maritime tracking, and aviation into a unified operational picture rendered through an interactive map and a grid of specialized panels.
+The **Health Monitor Epi** is a specialized intelligence dashboard designed for public health surveillance. It adapts the global intelligence architecture of the World Monitor to focus specifically on epidemiological threats, infectious disease outbreaks, and public health alerts.
 
 ---
 
@@ -41,12 +41,10 @@ World Monitor is a real-time global intelligence dashboard built as a TypeScript
               ┌───────────┼───────────┐
               │           │           │
         ┌─────▼───┐ ┌─────▼───┐ ┌────▼────┐
-        │ Finnhub │ │  Yahoo  │ │ ACLED   │
-        │ OpenSky │ │  GDELT  │ │ UCDP    │
-        │ CoinGeck│ │  FRED   │ │ FIRMS   │
-        │   ...   │ │   ...   │ │   ...   │
+        │ WHO/CDC │ │ ProMED  │ │ Health  │
+        │ RSS/API │ │ Scrapers│ │ Alerts  │
         └─────────┘ └─────────┘ └─────────┘
-           65+ upstream providers and APIs
+           Epidemiological Intelligence Sources
 ```
 
 **Source files**: `package.json`, `vercel.json`
@@ -58,7 +56,7 @@ World Monitor is a real-time global intelligence dashboard built as a TypeScript
 | Service | Platform | Role |
 |---------|----------|------|
 | SPA + Edge Functions | Vercel | Static files, API endpoints, middleware (bot filtering, social OG) |
-| AIS Relay | Railway | WebSocket proxy (AIS stream), seed loops (market, aviation, GPSJAM, risk scores, UCDP, positive events), RSS proxy, OREF polling |
+| AIS Relay | Railway | WebSocket proxy (AIS stream), seed loops (health-alerts, disease-outbreaks, etc.), RSS proxy, OREF polling |
 | Redis | Upstash | Cache layer with stampede protection, seed-meta freshness tracking, rate limiting |
 | Convex | Convex Cloud | Contact form submissions, waitlist registrations |
 | Documentation | Mintlify | Public docs, proxied through Vercel at `/docs` |
@@ -95,8 +93,6 @@ All panels extend the `Panel` base class. Panels render via `setContent(html)` (
 - **DeckGLMap**: WebGL rendering via deck.gl + maplibre-gl. Supports ScatterplotLayer, GeoJsonLayer, PathLayer, IconLayer, PolygonLayer, ArcLayer, HeatmapLayer, H3HexagonLayer. PMTiles protocol for self-hosted basemap tiles. Supercluster for marker clustering.
 - **GlobeMap**: 3D interactive globe via globe.gl. Single merged `htmlElementsData` array with `_kind` discriminator. Earth texture, atmosphere shader, auto-rotate after idle.
 
-Layer definitions live in `src/config/map-layer-definitions.ts`, each specifying renderer support (flat/globe), premium status, variant filtering, and i18n keys.
-
 ### State Management
 
 No external state library. `AppContext` is a central mutable object holding: map references, panel instances, panel/layer settings, all cached data (news, markets, predictions, clusters, intelligence caches), in-flight request tracking, and UI component references. URL state syncs bidirectionally via `src/utils/urlState.ts` (debounced 250ms).
@@ -109,7 +105,9 @@ No external state library. `AppContext` is a central mutable object holding: map
 
 ### Variant System
 
-Detected by hostname (`tech.worldmonitor.app` → tech, `finance.worldmonitor.app` → finance, etc.) or localStorage on desktop. Controls: default panels, map layers, refresh intervals, theme, UI text. Variant change resets all settings to defaults.
+Detected by hostname (`tech.worldmonitor.app` → tech, `finance.worldmonitor.app` → finance, etc.) or localStorage on desktop. Controls: default panels, map layers, refresh intervals, theme, UI text.
+
+Variant change resets all settings to defaults.
 
 **Source files**: `src/main.ts`, `src/App.ts`, `src/app/`, `src/components/Panel.ts`, `src/components/DeckGLMap.ts`, `src/components/GlobeMap.ts`, `src/config/variant.ts`, `src/workers/`
 
@@ -122,9 +120,7 @@ Detected by hostname (`tech.worldmonitor.app` → tech, `finance.worldmonitor.ap
 The `api/` directory holds two kinds of endpoints, both deployed as Vercel Edge Functions:
 
 - **Domain intelligence gateways** — generated from proto contracts and backed by handlers under `server/worldmonitor/**`. The per-domain thin entry points (`api/<domain>/v<N>/[rpc].ts`) are produced via `createDomainGateway` (`server/gateway.ts`) and esbuild-bundled, so the *deployed* artifact is self-contained even though the source composes server-side modules.
-- **Operational endpoints** — hand-written for concerns that don't fit the contract model: auth/session, checkout and customer portal, MCP, bootstrap/health, notifications, cache invalidation, and user workflows (e.g. `api/create-checkout.ts`, `api/customer-portal.ts`, `api/mcp.ts`, `api/user-prefs.ts`).
-
-Edge functions are bundled per file: each deployed function may not pull in unrelated modules at runtime, a constraint enforced by `tests/edge-functions.test.mjs` and the pre-push esbuild bundle check. Hand-written endpoints that genuinely cannot be proto-defined are listed in `api/api-route-exceptions.json` and enforced by `npm run lint:api-contract`.
+- **Operational endpoints** — hand-written for concerns that don't fit the contract model: auth/session, checkout and customer portal, MCP, bootstrap/health, notifications, cache invalidation, and user workflows (e.g `api/create-checkout.ts`, `api/customer-portal.ts`, `api/mcp.ts`, `api/user-prefs.ts`).
 
 ### Shared Helpers
 
@@ -157,7 +153,7 @@ Edge functions are bundled per file: each deployed function may not pull in unre
 | fast | 300s | Live event streams, flight status |
 | medium | 600s | Market quotes, stock analysis |
 | slow | 1800s | ACLED events, cyber threats |
-| static | 7200s | Humanitarian summaries, ETF flows |
+| static | 7200s | Humanitarian summaries, static reference data |
 | daily | 86400s | Critical minerals, static reference data |
 | no-store | 0 | Vessel snapshots, aircraft tracking |
 
@@ -181,7 +177,7 @@ src/generated/server/   (TypeScript server message types)
 docs/api/               (OpenAPI v3 specs)
 ```
 
-Service definitions use `(sebuf.http.config)` annotations to map RPCs to HTTP verbs and paths. GET fields require `(sebuf.http.query)` annotation. `repeated string` fields need `parseStringArray()` in the handler. `int64` maps to `string` in TypeScript.
+Service definitions use `(sebuf.http.config)` annotations to map RPCs to HTTP verbs and paths. `repeated string` fields need `parseStringArray()` in the handler. `int64` maps to `string` in TypeScript.
 
 CI enforces generated code freshness via `.github/workflows/proto-check.yml`: runs `make generate` and fails if output differs from committed files.
 
@@ -197,30 +193,13 @@ CI enforces generated code freshness via `.github/workflows/proto-check.yml`: ru
 
 ### Seed Scripts
 
-`scripts/seed-*.mjs` fetch upstream data, transform it, and write to Redis via `atomicPublish()` from `scripts/_seed-utils.mjs`. Atomic publish acquires a Redis lock (SET NX), validates data, writes the cache key, writes `seed-meta:<key>` with `{ fetchedAt, recordCount }`, and releases the lock.
-
-### AIS Relay Seed Loops
-
-The Railway relay service (`scripts/ais-relay.cjs`) runs continuous seed loops:
-
-- Market data (stocks, commodities, crypto, stablecoins, sectors, ETF flows, gulf quotes)
-- Aviation (international delays)
-- Positive events
-- GPSJAM (GPS interference)
-- Risk scores (CII)
-- UCDP events
-
-These are the primary seeders. Standalone `seed-*.mjs` scripts on Railway cron are secondary/backup.
-
-### Refresh Scheduling
-
-`startSmartPollLoop()` supports: exponential backoff (max 4x), viewport-conditional refresh (only if panel is near viewport), tab-pause (suspend when hidden), and staggered flush on tab visibility (150ms delays).
+`scripts/seed-*.mjs` fetch upstream data, transform it, and write to Redis via `atomicPublish()` from `scripts/_seed-utils.mjs`.
 
 ### Health Monitoring
 
-`api/health.js` checks every bootstrap and standalone key. For each key it reads `seed-meta:<key>` and compares `fetchedAt` against `maxStaleMin`. Cascade groups handle fallback chains (e.g., theater-posture: live, stale, backup). Returns per-key status: OK, STALE, WARN, EMPTY.
+`api/health.js` checks every bootstrap and standalone key. For each key it reads `seed-meta:<key>` and compares `fetchedAt` against `maxStaleMin`. Cascade groups handle fallback chains (e.g., theater-posture: live, stale, backup).
 
-**Source files**: `api/bootstrap.js`, `api/health.js`, `scripts/_seed-utils.mjs`, `scripts/seed-*.mjs`, `scripts/ais-relay.cjs`, `src/services/bootstrap.ts`, `src/app/refresh-scheduler.ts`
+**Source files**: `api/bootstrap.js`, `api/health.js`, `scripts/_seed-utils.mjs`, `scripts/seed-*.mjs`, `server/_shared/redis.ts`
 
 ---
 
@@ -265,7 +244,7 @@ Three CSP sources that must stay in sync:
 
 ### Authentication
 
-API keys are required for non-browser origins. Trusted browser origins (production domains, Vercel preview deployments, localhost) are exempt. Premium RPC paths always require a key.
+API keys are required for non-browser origins. Trusted browser origins (production domains, Vercel preview deployments, localhost) are exempt.
 
 ### Bot Protection
 
@@ -273,7 +252,7 @@ API keys are required for non-browser origins. Trusted browser origins (producti
 
 ### Rate Limiting
 
-Per-IP sliding window via Upstash with per-endpoint overrides for high-traffic paths.
+Per-IP sliding window via Upstash with endpoint-specific overrides for high-traffic paths.
 
 ### Desktop Secret Storage
 
@@ -323,42 +302,18 @@ Every cache write also writes `seed-meta:<key>` with `{ fetchedAt, recordCount }
 
 `node:test` runner. Test files in `tests/*.test.{mjs,mts}` cover: server handlers, cache keying, circuit breakers, edge function constraints, data validation, market quote dedup, health checks, panel config guardrails, and variant layer filtering.
 
-### Sidecar and API Tests
+### E2E
 
-`api/*.test.mjs` and `src-tauri/sidecar/*.test.mjs` test CORS handling, YouTube embed proxying, and local API server behavior.
+Playwright specs in `e2e/*.spec.ts` test: themed UI, map interactions, API stability, and visual regression via golden screenshot comparison per variant.
 
-### End-to-End
-
-Playwright specs in `e2e/*.spec.ts` test theme toggling, circuit breaker persistence, keyword spike flows, mobile map interactions, runtime fetch patching, and visual regression via golden screenshot comparison per variant.
-
-### Edge Function Guardrails
-
-`tests/edge-functions.test.mjs` validates that all non-helper `api/*.js` files are self-contained: no `node:` built-in imports, no cross-directory `../server/` or `../src/` imports. The pre-push hook also runs an esbuild bundle check on each endpoint.
-
-### Pre-Push Hook
-
-Runs before every `git push`:
-
-1. TypeScript check (`tsc --noEmit` for src and API)
-2. CJS syntax validation
-3. Edge function esbuild bundle check
-4. Edge function import guardrail test
-5. Markdown lint
-6. MDX lint (Mintlify compatibility)
-7. Version sync check
-
-**Source files**: `tests/`, `e2e/`, `playwright.config.ts`, `.husky/pre-push`
-
----
-
-## 11. CI/CD
+### CI/CD
 
 | Workflow | Trigger | Checks |
 |----------|---------|--------|
-| `typecheck.yml` | PR, push to main | `tsc --noEmit` for src and API tsconfigs |
+| `typecheck.yml` | PR, push to main | `tsc --noEmit` for src and API |
 | `lint-code.yml` | PR, push to main | Biome lint + sebuf API-contract enforcement |
 | `lint.yml` | PR (markdown changes) | markdownlint-cli2 |
-| `test.yml` | PR, push to main | Unit/integration suite, docs-stats guardrail, plus conditional digest-image and resilience-validation smoke gates |
+| `test.yml` | PR, push to main | Unit/integration suite, docs-stats guardrail, and conditional smoke gates |
 | `proto-check.yml` | PR (proto changes) | Generated code matches committed output |
 | `pro-bundle-freshness.yml` | PR (pro bundle changes) | Committed pro data bundle artifacts are fresh |
 | `feed-validation.yml` | PR (feed changes), daily cron | RSS feed reachability and validation |
@@ -371,11 +326,11 @@ Runs before every `git push`:
 | `docker-publish.yml` | Release, manual | Multi-arch image (amd64, arm64) pushed to GHCR |
 | `test-linux-app.yml` | Manual | Linux AppImage build + headless smoke test with screenshot verification |
 
-**Source files**: `.github/workflows/`, `.husky/pre-push`. The workflow list is CI-checked against `.github/workflows/*.yml` by `npm run docs:check` — a new workflow file must be added to this table.
+**Source files**: `.github/workflows/`, `.husky/pre-push`
 
 ---
 
-## 12. Directory Reference
+## 11. Directory Reference
 
 ```
 .
@@ -389,8 +344,23 @@ Runs before every `git push`:
 ├── docker/                 Dockerfile + nginx config for Railway
 ├── docs/                   Mintlify documentation site
 ├── e2e/                    Playwright E2E specs
+├── embed.html              Embeddable widget
+├── index.html              Main SPA landing
+├── live-channels.html      Real-time activity feed
+├── mcp-grant.html          MCP permission management
+├── middleware.ts           Vercel Edge middleware
+├── nixpacks.toml           Deployment config
+├── .npmrc                  NPM config
+├── .nvmrc                 Node version
+├── package.json            Project manifest
+├── package-lock.json      Lockfile
+├── playwright.config.ts   E2E testing config
+├── pro-test/              Pro-tier testing suite
 ├── proto/                  Protobuf service definitions (sebuf framework)
-├── scripts/                Seed scripts, build helpers, relay service
+├── public/                 Static assets
+├── README.md               Project documentation
+├── SECURITY.md             Security policy
+├── SELF_HOSTING.md        Self-hosting guide
 ├── server/                 Server-side code (bundled into Edge Functions)
 │   ├── _shared/            Redis, rate-limit, LLM, caching utilities
 │   ├── gateway.ts          Domain gateway factory
@@ -410,5 +380,11 @@ Runs before every `git push`:
 │   └── workers/            Web Workers (analysis, ML, vector DB)
 ├── src-tauri/              Tauri desktop shell (Rust)
 │   └── sidecar/            Node.js sidecar API server
-└── tests/                  Unit/integration tests (node:test)
+├── tests/                  Unit/integration tests (node:test)
+├── tsconfig.api.json      API TypeScript config
+├── tsconfig.json          Base TypeScript config
+├── vercel.json            Vercel deployment config
+├── vite.config.ts         Vite build config
+├── vitest.config.mts     Unit testing config
+└── workers/               Edge workers
 ```
