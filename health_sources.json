@@ -51,11 +51,12 @@
     "https://covid19.who.int/",
     "https://app.flourish.studio/login?redirect=true",
     "https://www.santepubliquefrance.fr/recherche?sort=date&regions%5B0%5D=974&document_types%5B0%5D=1099",
-    "https://www.thinkglobalhealth.org/"
-  ],
-  "manual_checks": [
+    "https://www.thinkglobalhealth.org/",
     "https://www.who.int/initiatives/eios/eios-collaboration",
     "https://www.who.int/initiatives/eios",
     "https://www.who.int/initiatives/eios/eios-technology"
+  ],
+  "manual_checks": [
+    "Otros para revisar manualmente:"
   ]
 }
